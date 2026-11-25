@@ -34,7 +34,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -55,6 +58,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -527,6 +532,7 @@ fun MainDashboardDetail(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AqiHeroCard(
     zone: AqiResponse,
@@ -585,138 +591,172 @@ private fun AqiHeroCard(
     val band = bands[bandIndex]
     val nextBand = bands.getOrNull(bandIndex + 1)
 
+    val cookieSize =
+        if (compact) {
+            200.dp
+        } else {
+            230.dp
+        }
+    val cookieShape = MaterialShapes.Cookie12Sided.toShape()
+    val cookieSpin =
+        if (animationSettings.animationsEnabled && animationSettings.pulseEffects) {
+            val transition = rememberInfiniteTransition(label = "HeroCookie")
+            val angle by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(durationMillis = 60_000, easing = LinearEasing), RepeatMode.Restart),
+                label = "HeroCookieAngle",
+            )
+            angle
+        } else {
+            0f
+        }
+
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = container,
         modifier = modifier.pressSquish(),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    category,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = aqiTextColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+        Box {
+            Box(modifier = Modifier.matchParentSize()) {
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .offset(x = if (compact) 40.dp else 28.dp)
+                            .requiredSize(cookieSize)
+                            .graphicsLayer { rotationZ = cookieSpin }
+                            .background(aqiColor.copy(alpha = if (dark) 0.12f else 0.16f), cookieShape),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Surface(color = aqiColor, shape = RoundedCornerShape(100)) {
+            }
+            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        aqiLabel,
-                        style = MaterialTheme.typography.labelLarge,
+                        category,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = aqiColor.onAqiColor(),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = aqiTextColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Surface(color = aqiColor, shape = RoundedCornerShape(100)) {
+                        Text(
+                            aqiLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = aqiColor.onAqiColor(),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "$animatedAqi",
+                        style =
+                            MaterialTheme.typography.displayLarge.copy(
+                                fontSize = aqiFontSize,
+                                lineHeight = aqiFontSize,
+                                fontFeatureSettings = "tnum",
+                            ),
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        letterSpacing = (-2).sp,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "Primary",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = muted,
+                        )
+                        PollutantText(
+                            rawKey = pollutant,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                AqiSegmentGauge(displayAqi = displayAqi, useNaqi = useNaqi)
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "${band.first} to ${band.second}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = muted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        if (nextBand != null) {
+                            "Next band at ${nextBand.first}"
+                        } else {
+                            "Top band"
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = muted,
                     )
                 }
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "$animatedAqi",
-                    style =
-                        MaterialTheme.typography.displayLarge.copy(
-                            fontSize = aqiFontSize,
-                            lineHeight = aqiFontSize,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = (-2).sp,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
+                HorizontalDivider(
+                    color = aqiColor.copy(alpha = 0.3f),
+                    modifier = Modifier.padding(vertical = 16.dp),
                 )
-                Column(horizontalAlignment = Alignment.End) {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        "Primary",
+                        "1h trend",
                         style = MaterialTheme.typography.titleMedium,
                         color = muted,
                     )
-                    PollutantText(
-                        rawKey = pollutant,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        when {
+                            change1h == null || change1h == 0 -> Icons.Filled.Remove
+                            change1h < 0 -> Icons.Filled.KeyboardArrowDown
+                            else -> Icons.Filled.KeyboardArrowUp
+                        },
+                        contentDescription =
+                            when {
+                                change1h == null || change1h == 0 -> "Steady"
+                                change1h < 0 -> "Better"
+                                else -> "Worse"
+                            },
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        change1h?.let { kotlin.math.abs(it).toString() } ?: "--",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        zone.timestampUnix?.let { getTimeAgo(it.toLong()) } ?: "Live",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = muted,
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            AqiSegmentGauge(displayAqi = displayAqi, useNaqi = useNaqi)
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "${band.first} to ${band.second}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = muted,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    if (nextBand != null) {
-                        "Next band at ${nextBand.first}"
-                    } else {
-                        "Top band"
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = muted,
-                )
-            }
-
-            HorizontalDivider(
-                color = aqiColor.copy(alpha = 0.3f),
-                modifier = Modifier.padding(vertical = 16.dp),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "1h trend",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = muted,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    when {
-                        change1h == null || change1h == 0 -> Icons.Filled.Remove
-                        change1h < 0 -> Icons.Filled.KeyboardArrowDown
-                        else -> Icons.Filled.KeyboardArrowUp
-                    },
-                    contentDescription =
-                        when {
-                            change1h == null || change1h == 0 -> "Steady"
-                            change1h < 0 -> "Better"
-                            else -> "Worse"
-                        },
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-                Text(
-                    change1h?.let { kotlin.math.abs(it).toString() } ?: "--",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = muted,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    zone.timestampUnix?.let { getTimeAgo(it.toLong()) } ?: "Live",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = muted,
-                )
             }
         }
     }
