@@ -233,6 +233,7 @@ fun HomeScreen(
                 historyState = historyState,
                 comparablePlaces = remember(zones, selectedZone.zoneId) { viewModel.comparablePlaces() },
                 rawHintHidden = rawHintHidden,
+                useNaqi = useNaqi,
                 onBack = {
                     showHistory = false
                     scrollToBottom = true

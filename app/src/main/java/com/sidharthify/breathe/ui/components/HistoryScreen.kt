@@ -241,6 +241,7 @@ fun ExtendedHistoryScreen(
     historyState: HistoryState,
     comparablePlaces: List<Zone>,
     rawHintHidden: Boolean,
+    useNaqi: Boolean,
     onBack: () -> Unit,
     onRangeSelected: (String) -> Unit,
     onToggleCustom: () -> Unit,
@@ -459,6 +460,7 @@ fun ExtendedHistoryScreen(
                     data = calendar,
                     showPm25 = true,
                     showPm10 = true,
+                    useNaqi = metric == HistoryMetric.NAQI || (useNaqi && metric != HistoryMetric.AQI),
                 )
             }
 

@@ -85,6 +85,8 @@ import com.sidharthify.breathe.util.HistoryPeriodMode
 import com.sidharthify.breathe.util.WEATHER_FILTER_LABELS
 import com.sidharthify.breathe.util.WeatherPm25Group
 import com.sidharthify.breathe.util.asAqiText
+import com.sidharthify.breathe.util.calculateNaqiPm10
+import com.sidharthify.breathe.util.calculateNaqiPm25
 import com.sidharthify.breathe.util.calculateUsAqi
 import com.sidharthify.breathe.util.calculateUsAqiPm10
 import com.sidharthify.breathe.util.filterHistoryByWeather
@@ -596,6 +598,7 @@ fun ExtendedDotHistoryChart(
     data: List<HistoricalDataPoint>,
     showPm25: Boolean,
     showPm10: Boolean,
+    useNaqi: Boolean = false,
     modifier: Modifier = Modifier,
     title: String = "Day by day",
 ) {
@@ -709,9 +712,21 @@ fun ExtendedDotHistoryChart(
 
     fun cellAqi(pm25v: Double, pm10v: Double): Int? {
         var aqi: Int? = null
-        if (use25 && !pm25v.isNaN()) aqi = calculateUsAqi(pm25v)
+        if (use25 && !pm25v.isNaN()) {
+            aqi =
+                if (useNaqi) {
+                    calculateNaqiPm25(pm25v)
+                } else {
+                    calculateUsAqi(pm25v)
+                }
+        }
         if (use10 && !pm10v.isNaN()) {
-            val a = calculateUsAqiPm10(pm10v)
+            val a =
+                if (useNaqi) {
+                    calculateNaqiPm10(pm10v)
+                } else {
+                    calculateUsAqiPm10(pm10v)
+                }
             if (aqi == null || a > aqi) aqi = a
         }
         return aqi
@@ -819,7 +834,7 @@ fun ExtendedDotHistoryChart(
                         val top = r * (cellH + gapPx)
                         for (c in 0 until cols) {
                             val aqi = cellAqi(pair.first[c], pair.second[c])
-                            val color = if (aqi == null) emptyCellColor else getAqiColor(aqi, true)
+                            val color = if (aqi == null) emptyCellColor else getAqiColor(aqi, !useNaqi)
                             drawRoundRect(
                                 color = color,
                                 topLeft = Offset(gutterPx + c * (cellW + gapPx), top),
@@ -871,7 +886,7 @@ fun ExtendedDotHistoryChart(
                         val row = daysSince % 7
                         if (col in 0 until numCols && row in 0..6) {
                             drawRoundRect(
-                                color = getAqiColor(aqi, true),
+                                color = getAqiColor(aqi, !useNaqi),
                                 topLeft = Offset(gutterPx + col * (cell + gapPx), topLabelPx + row * (cell + gapPx)),
                                 size = Size(cell, cell),
                                 cornerRadius = CornerRadius(radiusPx, radiusPx),
@@ -931,7 +946,12 @@ fun ExtendedDotHistoryChart(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val legendReps = listOf(25, 75, 125, 175, 250, 400)
+            val legendReps =
+                if (useNaqi) {
+                    listOf(25, 75, 150, 250, 350, 450)
+                } else {
+                    listOf(25, 75, 125, 175, 250, 400)
+                }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -948,7 +968,7 @@ fun ExtendedDotHistoryChart(
                         Box(
                             modifier = Modifier
                                 .size(width = 16.dp, height = 6.dp)
-                                .background(getAqiColor(rep, true), RoundedCornerShape(2.dp)),
+                                .background(getAqiColor(rep, !useNaqi), RoundedCornerShape(2.dp)),
                         )
                     }
                 }

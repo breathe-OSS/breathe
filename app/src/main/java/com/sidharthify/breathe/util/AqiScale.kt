@@ -210,6 +210,17 @@ fun calculateNaqiPm25(pm25: Double): Int {
     }
 }
 
+fun calculateNaqiPm10(pm10: Double): Int {
+    val c = pm10.roundToInt().toDouble()
+    return when {
+        c <= 100.0 -> linearInterp(c, 0.0, 100.0, 0, 100)
+        c <= 250.0 -> linearInterp(c, 101.0, 250.0, 101, 200)
+        c <= 350.0 -> linearInterp(c, 251.0, 350.0, 201, 300)
+        c <= 430.0 -> linearInterp(c, 351.0, 430.0, 301, 400)
+        else -> minOf(linearInterp(c, 431.0, 510.0, 401, 500), 500)
+    }
+}
+
 fun pm25ToAqi(
     pm25: Double,
     useNaqi: Boolean,
