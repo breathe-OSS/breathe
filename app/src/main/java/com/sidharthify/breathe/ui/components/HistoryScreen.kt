@@ -187,10 +187,49 @@ private fun timeLabel(
     val pattern =
         if (bucket >= 86400L) {
             "d MMM"
+        } else if (bucket < 3600L) {
+            "d MMM HH:mm"
         } else {
             "d MMM HH:00"
         }
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(ts * 1000))
+}
+
+private fun stepLabel(bucket: Long): String {
+    if (bucket >= 86400L) {
+        val days = (bucket / 86400.0).roundToInt()
+        if (days == 1) {
+            return "daily averages"
+        }
+        return "$days day averages"
+    }
+    if (bucket == 3600L) {
+        return "hourly"
+    }
+    if (bucket > 3600L) {
+        return "${(bucket / 3600.0).roundToInt()} hour averages"
+    }
+    val minutes = maxOf((bucket / 60.0).roundToInt(), 1)
+    if (minutes == 1) {
+        return "every minute"
+    }
+    return "every $minutes minutes"
+}
+
+private fun stepUnit(bucket: Long): String {
+    if (bucket == 3600L) {
+        return "hours"
+    }
+    if (bucket == 86400L) {
+        return "days"
+    }
+    if (bucket > 86400L) {
+        return "${(bucket / 86400.0).roundToInt()} day steps"
+    }
+    if (bucket > 3600L) {
+        return "${(bucket / 3600.0).roundToInt()} hour steps"
+    }
+    return "${maxOf((bucket / 60.0).roundToInt(), 1)} minute steps"
 }
 
 @Composable
@@ -674,13 +713,7 @@ private fun HistorySummaryCard(
             }
         val foot =
             if (weatherFilter == "all") {
-                val unitName =
-                    if (step <= 3600L) {
-                        "hours"
-                    } else {
-                        "buckets"
-                    }
-                "$coverage% of $unitName have readings"
+                "$coverage% of ${stepUnit(step)} have readings"
             } else {
                 "Only ${WEATHER_FILTER_LABELS[weatherFilter]?.lowercase()} hours, ${points.size} of ${allRows.size}"
             }
@@ -697,12 +730,7 @@ private fun MainHistoryCard(
 ) {
     val bucket = remember(points, interval) { displayBucket(points, interval) }
     val shown = remember(points, bucket, series) { aggregate(points, bucket, interval, series.map { it.key }) }
-    val step =
-        when {
-            bucket >= 86400L -> "daily averages"
-            bucket >= 4 * 3600L -> "4 hour averages"
-            else -> "hourly"
-        }
+    val step = stepLabel(bucket)
     val shaded =
         if (metric.bands() != null && !metric.usScale) {
             ", shaded by NAQI category"
