@@ -103,6 +103,7 @@ import com.sidharthify.breathe.util.getAqiColor
 import com.sidharthify.breathe.util.isEstimate
 import com.sidharthify.breathe.util.isSensorOffline
 import com.sidharthify.breathe.util.onAqiColor
+import kotlin.math.roundToInt
 
 private data class DistrictGroup(
     val key: String,
@@ -367,7 +368,35 @@ private fun DistrictCard(
     modifier: Modifier = Modifier,
 ) {
     val single = group.places.size == 1
-    val worst = group.places.mapNotNull { aqiById[it.id]?.displayAqi(useNaqi) }.maxOrNull()
+    val legacyId =
+        group.places
+            .filter { !it.isEstimate }
+            .mapNotNull { it.legacyZone }
+            .distinct()
+            .singleOrNull()
+    val headerAqi =
+        if (single) {
+            aqiById[group.places.first().id]?.displayAqi(useNaqi)
+        } else {
+            val average = legacyId?.let { aqiById[it] }
+            if (average != null && group.places.count { !it.isEstimate } >= 2) {
+                average.displayAqi(useNaqi)
+            } else {
+                val sensors = group.places.filter { !it.isEstimate }
+                val targets =
+                    if (sensors.isNotEmpty()) {
+                        sensors
+                    } else {
+                        group.places
+                    }
+                val values = targets.mapNotNull { aqiById[it.id]?.displayAqi(useNaqi) }
+                if (values.isEmpty()) {
+                    null
+                } else {
+                    values.average().roundToInt()
+                }
+            }
+        }
     val chevron by animateFloatAsState(
         targetValue =
             if (expanded) {
@@ -424,7 +453,7 @@ private fun DistrictCard(
                         )
                     }
                 }
-                AqiChip(aqi = worst, useNaqi = useNaqi)
+                AqiChip(aqi = headerAqi, useNaqi = useNaqi)
                 if (single) {
                     PinButton(
                         pinned = group.places.first().id in pinnedIds,
@@ -452,12 +481,6 @@ private fun DistrictCard(
                     exit = shrinkVertically() + fadeOut(),
                 ) {
                     Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                        val legacyId =
-                            group.places
-                                .filter { !it.isEstimate }
-                                .mapNotNull { it.legacyZone }
-                                .distinct()
-                                .singleOrNull()
                         val average = legacyId?.let { aqiById[it] }
                         if (legacyId != null && average != null && group.places.count { !it.isEstimate } >= 2) {
                             HorizontalDivider(
