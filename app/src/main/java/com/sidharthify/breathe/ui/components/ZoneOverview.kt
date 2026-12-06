@@ -103,6 +103,9 @@ import com.sidharthify.breathe.util.onAqiColor
 import com.sidharthify.breathe.util.placeLine
 import com.sidharthify.breathe.util.pm25
 import com.sidharthify.breathe.util.pm25ToAqi
+import com.sidharthify.breathe.util.sensorState
+import com.sidharthify.breathe.util.statusShortLine
+import com.sidharthify.breathe.util.SensorState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -139,6 +142,7 @@ fun ZoneOverview(
     val isLive = !zone.isEstimate
     val averaged = (zone.nodes?.size ?: 0) >= 2
     val offline = zone.isSensorOffline
+    val state = zone.sensorState
     val aqi = zone.displayAqi(useNaqi)
     val color = getAqiColor(aqi, !useNaqi)
     val textColor = color.asAqiText(MaterialTheme.colorScheme.surface)
@@ -167,14 +171,14 @@ fun ZoneOverview(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 2.dp),
                 ) {
-                    if (isLive && !offline) {
+                    if (isLive && state == null) {
                         LiveDot()
                         Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
                         when {
+                            state != null -> zone.statusShortLine()
                             !isLive -> "Satellite estimate, no sensor here yet"
-                            offline -> "Sensor offline, showing a satellite estimate"
                             averaged -> "District average of ${zone.nodes?.size} ground sensors"
                             zone.showingRaw -> "Live ground sensor · raw readings"
                             else -> "Live ground sensor"
@@ -215,9 +219,11 @@ fun ZoneOverview(
             }
         }
 
-        PanelHero(zone = zone, aqi = aqi, useNaqi = useNaqi, color = color, textColor = textColor)
+        PanelHero(zone = zone, aqi = aqi, useNaqi = useNaqi, color = color, textColor = textColor, state = state)
 
-        HealthAdviceCard(aqi = aqi, useNaqi = useNaqi)
+        if (state == null) {
+            HealthAdviceCard(aqi = aqi, useNaqi = useNaqi)
+        }
 
         PanelChartCard(
             zone = zone,
@@ -234,7 +240,7 @@ fun ZoneOverview(
 
         PanelStatTiles(zone = zone)
 
-        if (isLive) {
+        if (isLive && state == null) {
             PanelGrid(zone = zone)
         }
 
@@ -247,6 +253,7 @@ fun ZoneOverview(
             val body =
                 when {
                     !isLive -> "There's no ground sensor in ${zone.zoneName} yet. These numbers are modelled by CAMS and served through Open-Meteo, so they can miss local smoke and dust."
+                    state == SensorState.SPIKE -> "This BreatheOSS AirGradient sensor is being held back by spike protection, so these numbers are a CAMS estimate for its location, served through Open-Meteo. Its history from when it was online is still available."
                     offline -> "This BreatheOSS AirGradient sensor isn't reporting right now, so these numbers are a CAMS estimate for its location, served through Open-Meteo."
                     averaged -> "PM2.5 and PM10 are the average of ${zone.nodes?.size} BreatheOSS AirGradient sensors in ${zone.zoneName}. Gases come from CAMS through Open-Meteo."
                     else -> {
@@ -338,7 +345,17 @@ private fun PanelHero(
     useNaqi: Boolean,
     color: Color,
     textColor: Color,
+    state: SensorState?,
 ) {
+    if (state != null) {
+        SensorStatusHero(
+            zone = zone,
+            state = state,
+            aqi = aqi,
+            useNaqi = useNaqi,
+        )
+        return
+    }
     val standard =
         if (useNaqi) {
             "NAQI"

@@ -100,6 +100,7 @@ import com.sidharthify.breathe.ui.components.ReorderPinnedZonesSheet
 import com.sidharthify.breathe.ui.components.WelcomeDialog
 import com.sidharthify.breathe.util.isEstimate
 import com.sidharthify.breathe.util.placeLine
+import com.sidharthify.breathe.util.sensorState
 import com.sidharthify.breathe.viewmodel.BreatheViewModel
 import kotlinx.coroutines.launch
 
@@ -187,7 +188,10 @@ fun HomeScreen(
         }
     }
 
-    val snapshotZones = remember(allAqiData, liveZoneIds) { allAqiData.filter { it.zoneId in liveZoneIds } }
+    val snapshotZones =
+        remember(allAqiData, liveZoneIds) {
+            allAqiData.filter { it.zoneId in liveZoneIds && it.sensorState == null }
+        }
 
     if (!hasOnboarded && pinnedZones.isEmpty() && snapshotZones.size >= 2) {
         WelcomeDialog(

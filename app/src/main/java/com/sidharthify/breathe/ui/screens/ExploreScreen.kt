@@ -101,8 +101,9 @@ import com.sidharthify.breathe.util.divisionRank
 import com.sidharthify.breathe.util.getAqiCategory
 import com.sidharthify.breathe.util.getAqiColor
 import com.sidharthify.breathe.util.isEstimate
-import com.sidharthify.breathe.util.isSensorOffline
 import com.sidharthify.breathe.util.onAqiColor
+import com.sidharthify.breathe.util.sensorState
+import com.sidharthify.breathe.util.statusShortLine
 import kotlin.math.roundToInt
 
 private data class DistrictGroup(
@@ -436,13 +437,14 @@ private fun DistrictCard(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val only = group.places.first()
+                        val onlyData = aqiById[only.id]
                         if (single && !only.isEstimate) {
-                            LiveDot(offline = aqiById[only.id]?.isSensorOffline == true)
+                            LiveDot(offline = onlyData?.sensorState != null)
                             Spacer(modifier = Modifier.width(6.dp))
                         }
                         Text(
-                            if (single && !only.isEstimate && aqiById[only.id]?.isSensorOffline == true) {
-                                "${only.name} · offline, showing a satellite estimate"
+                            if (single && !only.isEstimate && onlyData?.sensorState != null) {
+                                "${only.name} · ${onlyData.statusShortLine()}"
                             } else {
                                 districtSummary(group)
                             },
@@ -562,15 +564,15 @@ private fun PlaceRow(
                 fontWeight = FontWeight.SemiBold,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val offline = data?.isSensorOffline == true
+                val state = data?.sensorState
                 if (!place.isEstimate) {
-                    LiveDot(offline = offline)
+                    LiveDot(offline = state != null)
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Text(
                     when {
                         place.isEstimate -> "Satellite estimate"
-                        offline -> "Offline, showing a satellite estimate"
+                        state != null -> data.statusShortLine()
                         else -> "Live sensor"
                     },
                     style = MaterialTheme.typography.bodySmall,

@@ -96,6 +96,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,8 +153,9 @@ import com.sidharthify.breathe.util.getTimeAgo
 import com.sidharthify.breathe.util.pm25
 import com.sidharthify.breathe.util.weatherConditionIconRes
 import com.sidharthify.breathe.util.isEstimate
-import com.sidharthify.breathe.util.isSensorOffline
 import com.sidharthify.breathe.util.placeLine
+import com.sidharthify.breathe.util.sensorState
+import com.sidharthify.breathe.util.statusShortLine
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -214,7 +216,11 @@ fun MainDashboardDetail(
 
     val isOpenMeteo = zone.isEstimate
     val isAirGradient = !zone.isEstimate
-    val offline = zone.isSensorOffline
+    val state = zone.sensorState
+    // the Satellite choice only lives for this sensor, opening another one
+    // starts on the sensor view again, same as the web
+    var satelliteView by rememberSaveable(zone.zoneId) { mutableStateOf(false) }
+    val shownState = if (satelliteView) null else state
     val place = placeLine(zone.district, zone.division)
 
     Column(
@@ -252,7 +258,7 @@ fun MainDashboardDetail(
                     )
                 }
 
-                if (isAirGradient && !offline) {
+                if (isAirGradient && state == null) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                         LiveDot()
                         Spacer(modifier = Modifier.width(6.dp))
@@ -268,13 +274,19 @@ fun MainDashboardDetail(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                } else if (state != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        SensorStatusGlyph(state, size = 16.dp)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            zone.statusShortLine(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 } else {
                     Text(
-                        if (offline) {
-                            "Sensor offline, showing a satellite estimate"
-                        } else {
-                            "Satellite estimate, no sensor here yet"
-                        },
+                        "Satellite estimate, no sensor here yet",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -318,8 +330,14 @@ fun MainDashboardDetail(
             RawModeSwitch(
                 rawMode = rawMode,
                 rawAvailable = zone.raw != null,
-                onRawModeChange = onRawModeChange,
+                onRawModeChange = { checked ->
+                    satelliteView = false
+                    onRawModeChange(checked)
+                },
                 modifier = Modifier.padding(horizontal = 24.dp),
+                satelliteAvailable = state != null,
+                satelliteSelected = satelliteView,
+                onSatelliteSelected = { satelliteView = true },
             )
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -327,7 +345,7 @@ fun MainDashboardDetail(
         val rawUnavailable =
             when {
                 rawMode && zone.isEstimate -> "Raw readings are switched on, but there is no sensor here, so nothing changes."
-                rawMode && zone.raw == null -> "Raw readings are switched on, but this sensor has no live reading to show raw, so these are the calibrated satellite numbers."
+                rawMode && zone.raw == null && state == null -> "Raw readings are switched on, but this sensor has no live reading to show raw, so these are the calibrated satellite numbers."
                 else -> null
             }
         if (zone.showingRaw && !rawHintHidden) {
@@ -350,7 +368,7 @@ fun MainDashboardDetail(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (!zone.warning.isNullOrBlank()) {
+        if (!zone.warning.isNullOrBlank() && shownState == null) {
             Card(
                 colors =
                     CardDefaults.cardColors(
@@ -391,37 +409,49 @@ fun MainDashboardDetail(
         val pollutants = zone.concentrations ?: emptyMap()
 
         if (isWideLayout) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                AqiHeroCard(
+            if (shownState != null) {
+                SensorStatusHero(
                     zone = zone,
-                    displayAqi = displayAqi,
+                    state = shownState,
+                    aqi = displayAqi,
                     useNaqi = useNaqi,
-                    aqiColor = aqiColor,
-                    aqiTextColor = aqiTextColor,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            } else {
+                Row(
                     modifier =
                         Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                )
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    AqiHeroCard(
+                        zone = zone,
+                        displayAqi = displayAqi,
+                        useNaqi = useNaqi,
+                        aqiColor = aqiColor,
+                        aqiTextColor = aqiTextColor,
+                        satellite = state != null,
+                        hideTrend = state != null,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                    )
 
-                ContextRows(
-                    displayAqi = displayAqi,
-                    useNaqi = useNaqi,
-                    weather = weather,
-                    cigarettes = cigarettes,
-                    fill = true,
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                )
+                    ContextRows(
+                        displayAqi = displayAqi,
+                        useNaqi = useNaqi,
+                        weather = weather,
+                        cigarettes = cigarettes,
+                        fill = true,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -453,27 +483,39 @@ fun MainDashboardDetail(
 
             Spacer(modifier = Modifier.height(24.dp))
         } else {
-            AqiHeroCard(
-                zone = zone,
-                displayAqi = displayAqi,
-                useNaqi = useNaqi,
-                aqiColor = aqiColor,
-                aqiTextColor = aqiTextColor,
-                modifier =
-                    Modifier
-                        .padding(horizontal = 24.dp)
-                        .fillMaxWidth(),
-            )
+            if (shownState != null) {
+                SensorStatusHero(
+                    zone = zone,
+                    state = shownState,
+                    aqi = displayAqi,
+                    useNaqi = useNaqi,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            } else {
+                AqiHeroCard(
+                    zone = zone,
+                    displayAqi = displayAqi,
+                    useNaqi = useNaqi,
+                    aqiColor = aqiColor,
+                    aqiTextColor = aqiTextColor,
+                    satellite = state != null,
+                    hideTrend = state != null,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 24.dp)
+                            .fillMaxWidth(),
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-            ContextRows(
-                displayAqi = displayAqi,
-                useNaqi = useNaqi,
-                weather = weather,
-                cigarettes = cigarettes,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
+                ContextRows(
+                    displayAqi = displayAqi,
+                    useNaqi = useNaqi,
+                    weather = weather,
+                    cigarettes = cigarettes,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -541,14 +583,16 @@ private fun AqiHeroCard(
     aqiColor: Color,
     aqiTextColor: Color,
     modifier: Modifier = Modifier,
+    satellite: Boolean = false,
+    hideTrend: Boolean = false,
 ) {
     val animationSettings = LocalAnimationSettings.current
     val standardLabel = if (!useNaqi) "US AQI" else "NAQI"
     val aqiLabel =
-        if (zone.showingRaw) {
-            "Raw $standardLabel"
-        } else {
-            standardLabel
+        when {
+            satellite -> "Satellite $standardLabel"
+            zone.showingRaw -> "Raw $standardLabel"
+            else -> standardLabel
         }
     val category = getAqiCategory(displayAqi, !useNaqi).label
 
@@ -707,55 +751,57 @@ private fun AqiHeroCard(
                     )
                 }
 
-                HorizontalDivider(
-                    color = aqiColor.copy(alpha = 0.3f),
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
+                if (!hideTrend) {
+                    HorizontalDivider(
+                        color = aqiColor.copy(alpha = 0.3f),
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "1h trend",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = muted,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        when {
-                            change1h == null || change1h == 0 -> Icons.Filled.Remove
-                            change1h < 0 -> Icons.Filled.KeyboardArrowDown
-                            else -> Icons.Filled.KeyboardArrowUp
-                        },
-                        contentDescription =
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "1h trend",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = muted,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
                             when {
-                                change1h == null || change1h == 0 -> "Steady"
-                                change1h < 0 -> "Better"
-                                else -> "Worse"
+                                change1h == null || change1h == 0 -> Icons.Filled.Remove
+                                change1h < 0 -> Icons.Filled.KeyboardArrowDown
+                                else -> Icons.Filled.KeyboardArrowUp
                             },
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(
-                        change1h?.let { kotlin.math.abs(it).toString() } ?: "--",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = muted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        zone.timestampUnix?.let { getTimeAgo(it.toLong()) } ?: "Live",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = muted,
-                    )
+                            contentDescription =
+                                when {
+                                    change1h == null || change1h == 0 -> "Steady"
+                                    change1h < 0 -> "Better"
+                                    else -> "Worse"
+                                },
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            change1h?.let { kotlin.math.abs(it).toString() } ?: "--",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = muted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            zone.timestampUnix?.let { getTimeAgo(it.toLong()) } ?: "Live",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = muted,
+                        )
+                    }
                 }
             }
         }

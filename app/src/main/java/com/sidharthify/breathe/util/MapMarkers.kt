@@ -33,10 +33,13 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.DrawableCompat
+import com.sidharthify.breathe.R
 
 /**
  * Renders the round AQI bubbles for the map. Bitmaps are cached by what's
@@ -50,6 +53,8 @@ class MapMarkerIcons(context: Context) {
         val ringColor: Int,
         val diameterDp: Float,
         val showLiveDot: Boolean,
+        // offline or spiking sensors get a badge instead of the live dot
+        val status: SensorState? = null,
         // zones on modelled data get a dashed ring when they sit among real
         // sensors, so the two don't read the same. the fill stays solid
         // because a see through bubble shifts the AQI colour over the terrain
@@ -60,6 +65,15 @@ class MapMarkerIcons(context: Context) {
 
     private val density = context.resources.displayMetrics.density
     private val cache = LruCache<Spec, Bitmap>(96)
+
+    private val offlineBadgeIcon: Drawable? =
+        context.getDrawable(R.drawable.ic_sensor_offline_24)?.mutate()?.also {
+            DrawableCompat.setTint(it, android.graphics.Color.WHITE)
+        }
+    private val spikeBadgeIcon: Drawable? =
+        context.getDrawable(R.drawable.ic_sensor_spike_24)?.mutate()?.also {
+            DrawableCompat.setTint(it, android.graphics.Color.WHITE)
+        }
 
     // room around the circle for the drop shadow
     private val shadowPad = 4f * density
@@ -95,9 +109,10 @@ class MapMarkerIcons(context: Context) {
 
         val center = size / 2f
         val radius = diameter / 2f - ringPaint.strokeWidth / 2f
+        val fillColor = if (spec.status != null) dimmed(spec.fillColor) else spec.fillColor
 
         // shadow sits a little low, like the bubble is floating over the map
-        fillPaint.color = spec.fillColor
+        fillPaint.color = fillColor
         fillPaint.setShadowLayer(3f * density, 0f, 1f * density, 0x55000000)
         canvas.drawCircle(center, center, radius, fillPaint)
         fillPaint.clearShadowLayer()
@@ -121,7 +136,7 @@ class MapMarkerIcons(context: Context) {
                     0.42f
                 }
             textPaint.textSize = diameter * textScale
-            textPaint.color = readableTextColor(spec.fillColor)
+            textPaint.color = readableTextColor(fillColor)
             val baseline = center - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(spec.text, center, baseline, textPaint)
         }
@@ -130,7 +145,9 @@ class MapMarkerIcons(context: Context) {
             drawCountBadge(canvas, center, radius, diameter, spec)
         }
 
-        if (spec.showLiveDot) {
+        if (spec.status != null) {
+            drawStatusBadge(canvas, center, radius, diameter, spec)
+        } else if (spec.showLiveDot) {
             val dotRadius = diameter * 0.15f
             val angle = Math.toRadians(-45.0)
             val dotX = center + (radius * kotlin.math.cos(angle)).toFloat()
@@ -144,6 +161,42 @@ class MapMarkerIcons(context: Context) {
         }
 
         return bitmap
+    }
+
+    // top right, in the same spot as the live dot, with the eye-off or bolt
+    // glyph inside it
+    private fun drawStatusBadge(
+        canvas: Canvas,
+        center: Float,
+        radius: Float,
+        diameter: Float,
+        spec: Spec,
+    ) {
+        val badgeRadius = diameter * 0.24f
+        val angle = Math.toRadians(-45.0)
+        val badgeX = center + (radius * kotlin.math.cos(angle)).toFloat()
+        val badgeY = center + (radius * kotlin.math.sin(angle)).toFloat()
+        fillPaint.color = if (spec.status == SensorState.SPIKE) SPIKE_ORANGE else OFFLINE_GREY
+        canvas.drawCircle(badgeX, badgeY, badgeRadius, fillPaint)
+
+        val oldWidth = ringPaint.strokeWidth
+        ringPaint.strokeWidth = 1.5f * density
+        ringPaint.color = spec.ringColor
+        ringPaint.pathEffect = null
+        canvas.drawCircle(badgeX, badgeY, badgeRadius, ringPaint)
+        ringPaint.strokeWidth = oldWidth
+
+        val icon = if (spec.status == SensorState.SPIKE) spikeBadgeIcon else offlineBadgeIcon
+        icon?.let {
+            val iconSize = (badgeRadius * 1.15f).toInt()
+            it.setBounds(
+                (badgeX - iconSize / 2f).toInt(),
+                (badgeY - iconSize / 2f).toInt(),
+                (badgeX + iconSize / 2f).toInt(),
+                (badgeY + iconSize / 2f).toInt(),
+            )
+            it.draw(canvas)
+        }
     }
 
     // sits on the ring at the bottom right, opposite the live dot
@@ -166,9 +219,20 @@ class MapMarkerIcons(context: Context) {
         canvas.drawText(spec.count.toString(), badgeX, baseline, textPaint)
     }
 
+    // grey sensor bubbles sit back so live ones stay the thing you notice
+    private fun dimmed(color: Int): Int {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(color, hsv)
+        hsv[1] *= 0.55f
+        hsv[2] *= 0.6f
+        return android.graphics.Color.HSVToColor(hsv)
+    }
+
     companion object {
         const val LIVE_GREEN = 0xFF4CAF50.toInt()
         const val NO_DATA_GREY = 0xFF9E9E9E.toInt()
+        const val OFFLINE_GREY = 0xFF5F6368.toInt()
+        const val SPIKE_ORANGE = 0xFFE8710A.toInt()
 
         fun readableTextColor(background: Int): Int = ComposeColor(background).onAqiColor().toArgb()
     }
