@@ -84,6 +84,9 @@ import com.sidharthify.breathe.util.asAqiText
 import com.sidharthify.breathe.util.displayAqi
 import com.sidharthify.breathe.util.getAqiCategory
 import com.sidharthify.breathe.util.getAqiColor
+import com.sidharthify.breathe.util.sensorState
+import com.sidharthify.breathe.util.statusShortLine
+import com.sidharthify.breathe.util.word
 import kotlinx.coroutines.delay
 
 @Composable
@@ -295,6 +298,44 @@ private fun PinnedOverviewCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val state = zone.sensorState
+    if (state != null) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = modifier.expressiveClickable(onClick = onClick),
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        zone.zoneName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    SensorStatusGlyph(state, size = 20.dp)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    state.word(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Black,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    zone.statusShortLine(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        return
+    }
     val aqi = zone.displayAqi(useNaqi)
     val aqiColor = getAqiColor(aqi, !useNaqi)
 

@@ -74,6 +74,27 @@ data class Trends(
     @SerializedName("change_24h") val change24h: Int?,
 )
 
+// why a ground sensor has no live reading right now. offline means it stopped
+// reporting, spike means its reading was held back by the API's sanity checks
+data class SensorStatusDetail(
+    val state: String? = null,
+    @SerializedName("last_seen") val lastSeen: Double? = null,
+    val spike: SpikeDetail? = null,
+)
+
+data class SpikeDetail(
+    val kind: String? = null,
+    @SerializedName("pm2_5") val pm25: Double? = null,
+    val pm10: Double? = null,
+    @SerializedName("pm2_5_limit") val pm25Limit: Double? = null,
+    @SerializedName("pm10_limit") val pm10Limit: Double? = null,
+    val jump: Double? = null,
+    @SerializedName("jump_limit") val jumpLimit: Double? = null,
+    @SerializedName("detected_at") val detectedAt: Double? = null,
+    @SerializedName("clears_at") val clearsAt: Double? = null,
+    @SerializedName("window_minutes") val windowMinutes: Int? = null,
+)
+
 // one zone right now. aqi is the indian NAQI and us_aqi the US EPA number,
 // use displayAqi() instead of picking between them by hand
 data class AqiResponse(
@@ -99,6 +120,7 @@ data class AqiResponse(
     @SerializedName("division") val division: String? = null,
     @SerializedName("location_id") val locationId: Int? = null,
     @SerializedName("sensor_status") val sensorStatus: String? = null,
+    @SerializedName("status_detail") val statusDetail: SensorStatusDetail? = null,
     @SerializedName("readings") val readings: SensorReadings? = null,
     @SerializedName("raw") val raw: RawReadings? = null,
     @SerializedName("raw_available") val rawAvailable: Boolean? = null,

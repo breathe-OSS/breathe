@@ -81,13 +81,17 @@ fun RawModeSwitch(
     rawAvailable: Boolean,
     onRawModeChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    satelliteAvailable: Boolean = false,
+    satelliteSelected: Boolean = false,
+    onSatelliteSelected: () -> Unit = {},
 ) {
+    val count = if (satelliteAvailable) 3 else 2
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         ToggleButton(
-            checked = !rawMode,
+            checked = !rawMode && !satelliteSelected,
             onCheckedChange = { checked ->
                 if (checked) {
                     onRawModeChange(false)
@@ -99,7 +103,7 @@ fun RawModeSwitch(
             Text("Calibrated", style = MaterialTheme.typography.labelLarge)
         }
         ToggleButton(
-            checked = rawMode,
+            checked = rawMode && !satelliteSelected,
             enabled = rawAvailable || rawMode,
             onCheckedChange = { checked ->
                 if (checked) {
@@ -107,9 +111,28 @@ fun RawModeSwitch(
                 }
             },
             modifier = Modifier.weight(1f).height(40.dp),
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            shapes =
+                if (count == 3) {
+                    ButtonGroupDefaults.connectedMiddleButtonShapes()
+                } else {
+                    ButtonGroupDefaults.connectedTrailingButtonShapes()
+                },
         ) {
             Text("Raw", style = MaterialTheme.typography.labelLarge)
+        }
+        if (satelliteAvailable) {
+            ToggleButton(
+                checked = satelliteSelected,
+                onCheckedChange = { checked ->
+                    if (checked) {
+                        onSatelliteSelected()
+                    }
+                },
+                modifier = Modifier.weight(1f).height(40.dp),
+                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+            ) {
+                Text("Satellite", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

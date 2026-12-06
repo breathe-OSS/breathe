@@ -75,6 +75,7 @@ import com.sidharthify.breathe.data.Zone
 import com.sidharthify.breathe.ui.expressiveClickable
 import com.sidharthify.breathe.util.displayAqi
 import com.sidharthify.breathe.util.getAqiColor
+import com.sidharthify.breathe.util.sensorState
 
 @Composable
 @ExperimentalMaterial3ExpressiveApi
@@ -143,7 +144,13 @@ fun PinnedZonesButtonGroup(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(aqiColor),
+                        .background(
+                            if (zone.sensorState != null) {
+                                MaterialTheme.colorScheme.outline
+                            } else {
+                                aqiColor
+                            },
+                        ),
                 )
                 Spacer(Modifier.width(8.dp))
 
