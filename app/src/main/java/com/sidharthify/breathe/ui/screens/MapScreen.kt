@@ -144,6 +144,7 @@ fun MapScreen(
     rawHintHidden: Boolean = true,
     onRawModeChange: (Boolean) -> Unit = {},
     onHideRawHint: () -> Unit = {},
+    onOpenHistory: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -485,6 +486,15 @@ fun MapScreen(
                         rawHintHidden = rawHintHidden,
                         onRawModeChange = onRawModeChange,
                         onHideRawHint = onHideRawHint,
+                        onOpenHistory =
+                            onOpenHistory?.let { open ->
+                                {
+                                    // dismiss the sheet so it doesn't stay in a window above history
+                                    val id = selectedZone.zoneId
+                                    selectedZoneId = null
+                                    open(id)
+                                }
+                            },
                     )
                 } else {
                     ZoneOverview(
