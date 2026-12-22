@@ -276,7 +276,11 @@ fun BreatheApp(
     var currentScreen by rememberSaveable { mutableStateOf(AppScreen.Home) }
     // set when extended history is opened from Map or Explore
     var historyZoneId by rememberSaveable { mutableStateOf<String?>(null) }
-    val historyZone = historyZoneId?.let { id -> uiState.allAqiData.find { it.zoneId == id } }
+    val historyZone =
+        historyZoneId?.let { id ->
+            uiState.allAqiData.find { it.zoneId == id }
+                ?: uiState.districtAqi.find { it.zoneId == id }
+        }
     val motionScheme = MaterialTheme.motionScheme
 
     // landscape tablets get the toolbar as a rail on the right, everything else
