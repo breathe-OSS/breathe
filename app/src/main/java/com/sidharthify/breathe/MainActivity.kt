@@ -37,11 +37,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -119,12 +123,15 @@ import com.sidharthify.breathe.util.glassSupport
 import com.sidharthify.breathe.util.isPowerSaving
 import kotlinx.coroutines.delay
 import com.sidharthify.breathe.navigation.LocalNavBarClearance
+import androidx.compose.ui.platform.LocalUriHandler
+import com.sidharthify.breathe.ui.components.ExtendedHistoryScreen
 import com.sidharthify.breathe.ui.components.MorphingPill
 import com.sidharthify.breathe.ui.expressiveClickable
 import com.sidharthify.breathe.ui.screens.ExploreScreen
 import com.sidharthify.breathe.ui.screens.HomeScreen
 import com.sidharthify.breathe.ui.screens.MapScreen
 import com.sidharthify.breathe.ui.screens.SettingsScreen
+import com.sidharthify.breathe.util.placeLine
 import com.sidharthify.breathe.viewmodel.BreatheViewModel
 import org.osmdroid.config.Configuration
 
@@ -239,11 +246,13 @@ fun BreatheApp(
     val searchQuery by viewModel.searchQuery.collectAsState()
 
     val useNaqi by viewModel.useNaqi.collectAsState()
+    val historyState by viewModel.historyState.collectAsState()
     val rawMode by viewModel.rawMode.collectAsState()
     val rawHintHidden by viewModel.rawHintHidden.collectAsState()
     val glassMode by viewModel.glassMode.collectAsState()
     val glassAutoOff by viewModel.glassAutoOff.collectAsState()
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val view = LocalView.current
     val glassSupport = remember { glassSupport(context) }
     val powerSaving = remember { isPowerSaving(context) }
@@ -265,6 +274,13 @@ fun BreatheApp(
     }
 
     var currentScreen by rememberSaveable { mutableStateOf(AppScreen.Home) }
+    // set when extended history is opened from Map or Explore
+    var historyZoneId by rememberSaveable { mutableStateOf<String?>(null) }
+    val historyZone =
+        historyZoneId?.let { id ->
+            uiState.allAqiData.find { it.zoneId == id }
+                ?: uiState.districtAqi.find { it.zoneId == id }
+        }
     val motionScheme = MaterialTheme.motionScheme
 
     // landscape tablets get the toolbar as a rail on the right, everything else
@@ -291,8 +307,11 @@ fun BreatheApp(
         }
 
     // back goes to Home first and only leaves the app from there
-    BackHandler(enabled = currentScreen != AppScreen.Home) {
+    BackHandler(enabled = currentScreen != AppScreen.Home && historyZoneId == null) {
         currentScreen = AppScreen.Home
+    }
+    BackHandler(enabled = historyZoneId != null) {
+        historyZoneId = null
     }
 
     Surface(
@@ -374,7 +393,7 @@ fun BreatheApp(
 
                                 AppScreen.Map -> {
                                     MapScreen(
-                                        isLeaving = transition.targetState != EnterExitState.Visible,
+                                        isLeaving = transition.targetState != EnterExitState.Visible || historyZoneId != null,
                                         zones = uiState.zones,
                                         allAqiData = uiState.allAqiData,
                                         pinnedIds = uiState.pinnedIds,
@@ -386,6 +405,10 @@ fun BreatheApp(
                                         rawHintHidden = rawHintHidden,
                                         onRawModeChange = { viewModel.setRawMode(it) },
                                         onHideRawHint = { viewModel.hideRawHint() },
+                                        onOpenHistory = { id ->
+                                            viewModel.openHistory(id)
+                                            historyZoneId = id
+                                        },
                                     )
                                 }
 
@@ -408,6 +431,10 @@ fun BreatheApp(
                                         rawHintHidden = rawHintHidden,
                                         onRawModeChange = { viewModel.setRawMode(it) },
                                         onHideRawHint = { viewModel.hideRawHint() },
+                                        onOpenHistory = { id ->
+                                            viewModel.openHistory(id)
+                                            historyZoneId = id
+                                        },
                                     )
                                 }
 
@@ -428,13 +455,79 @@ fun BreatheApp(
                 }
             }
 
+            // overlaid outside the padded box so the background fills behind the status bar
+            var shownHistoryZone by remember { mutableStateOf(historyZone) }
+            if (historyZone != null) {
+                shownHistoryZone = historyZone
+            }
+            AnimatedVisibility(
+                visible = historyZone != null,
+                enter = slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it },
+                exit = slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it },
+            ) {
+                val zone = historyZone ?: shownHistoryZone
+                if (zone != null) {
+                    CompositionLocalProvider(
+                        LocalNavBarClearance provides navBarClearance,
+                        LocalIsTabletLandscape provides useNavRail,
+                        LocalGlassEnabled provides glassOn,
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(WindowInsets.statusBars)
+                                        .padding(end = navRailClearance),
+                            ) {
+                                ExtendedHistoryScreen(
+                                    zoneName = zone.zoneName,
+                                    zoneId = zone.zoneId,
+                                    placeLine = placeLine(zone.district, zone.division),
+                                    district = zone.district,
+                                    historyState = historyState,
+                                    comparablePlaces = remember(uiState.zones, zone.zoneId) { viewModel.comparablePlaces() },
+                                    rawHintHidden = rawHintHidden,
+                                    useNaqi = useNaqi,
+                                    onBack = { historyZoneId = null },
+                                    onRangeSelected = { viewModel.setHistoryRange(it) },
+                                    onToggleCustom = { viewModel.toggleHistoryCustomInputs() },
+                                    onCustomRangeChanged = { viewModel.setCustomRange(it) },
+                                    onCustomIntervalChanged = { viewModel.setCustomInterval(it) },
+                                    onApplyCustom = { viewModel.applyCustomHistory() },
+                                    onShowPeriod = { viewModel.showHistoryPeriod() },
+                                    onPeriodModeSelected = { viewModel.setHistoryPeriodMode(it) },
+                                    onPeriodStep = { viewModel.stepHistoryPeriod(it) },
+                                    onPeriodPicked = { start, end -> viewModel.pickHistoryPeriod(start, end) },
+                                    onMetricSelected = { viewModel.setHistoryMetric(it) },
+                                    onModeSelected = { viewModel.setHistoryMode(it) },
+                                    onDownloadCSV = {
+                                        viewModel.historyCsvUrl()?.let { uriHandler.openUri(it) }
+                                    },
+                                    onWeatherFilterSelected = { viewModel.setWeatherFilter(it) },
+                                    onHideRawHint = { viewModel.hideRawHint() },
+                                    onToggleCompare = { viewModel.toggleCompare(it) },
+                                    onSetCompare = { viewModel.setCompareIds(it) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             val navBar: @Composable (Modifier) -> Unit = { barModifier ->
                 LiquidNavBar(
                     screens = AppScreen.entries,
                     current = currentScreen,
                     animationSettings = animationSettings,
                     vertical = useNavRail,
-                    onSelect = { currentScreen = it },
+                    onSelect = {
+                        historyZoneId = null
+                        currentScreen = it
+                    },
                     modifier = barModifier,
                 )
             }

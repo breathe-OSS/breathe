@@ -178,6 +178,7 @@ fun ExploreScreen(
     rawHintHidden: Boolean = true,
     onRawModeChange: (Boolean) -> Unit = {},
     onHideRawHint: () -> Unit = {},
+    onOpenHistory: ((String) -> Unit)? = null,
 ) {
     val animationSettings = LocalAnimationSettings.current
     val aqiById = remember(allAqiData, districtAqi) { (allAqiData + districtAqi).associateBy { it.zoneId } }
@@ -339,6 +340,15 @@ fun ExploreScreen(
                         rawHintHidden = rawHintHidden,
                         onRawModeChange = onRawModeChange,
                         onHideRawHint = onHideRawHint,
+                        onOpenHistory =
+                            onOpenHistory?.let { open ->
+                                {
+                                    // dismiss the sheet so it doesn't stay in a window above history
+                                    val id = selected.zoneId
+                                    selectedId = null
+                                    open(id)
+                                }
+                            },
                     )
                 } else {
                     ZoneOverview(
