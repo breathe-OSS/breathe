@@ -389,7 +389,7 @@ fun BreatheApp(
 
                                 AppScreen.Map -> {
                                     MapScreen(
-                                        isLeaving = transition.targetState != EnterExitState.Visible,
+                                        isLeaving = transition.targetState != EnterExitState.Visible || historyZoneId != null,
                                         zones = uiState.zones,
                                         allAqiData = uiState.allAqiData,
                                         pinnedIds = uiState.pinnedIds,
@@ -449,27 +449,35 @@ fun BreatheApp(
                         }
                     }
                 }
+            }
 
-                // overlaid so Map and Explore keep their scroll/map state underneath
-                var shownHistoryZone by remember { mutableStateOf(historyZone) }
-                if (historyZone != null) {
-                    shownHistoryZone = historyZone
-                }
-                AnimatedVisibility(
-                    visible = historyZone != null,
-                    enter = slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it },
-                    exit = slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it },
-                ) {
-                    val zone = historyZone ?: shownHistoryZone
-                    if (zone != null) {
-                        CompositionLocalProvider(
-                            LocalNavBarClearance provides navBarClearance,
-                            LocalIsTabletLandscape provides useNavRail,
-                            LocalGlassEnabled provides glassOn,
+            // overlaid outside the padded box so the background fills behind the status bar
+            var shownHistoryZone by remember { mutableStateOf(historyZone) }
+            if (historyZone != null) {
+                shownHistoryZone = historyZone
+            }
+            AnimatedVisibility(
+                visible = historyZone != null,
+                enter = slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it },
+                exit = slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { it },
+            ) {
+                val zone = historyZone ?: shownHistoryZone
+                if (zone != null) {
+                    CompositionLocalProvider(
+                        LocalNavBarClearance provides navBarClearance,
+                        LocalIsTabletLandscape provides useNavRail,
+                        LocalGlassEnabled provides glassOn,
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
                         ) {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.background,
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(WindowInsets.statusBars)
+                                        .padding(end = navRailClearance),
                             ) {
                                 ExtendedHistoryScreen(
                                     zoneName = zone.zoneName,
