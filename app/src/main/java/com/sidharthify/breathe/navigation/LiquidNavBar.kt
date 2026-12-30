@@ -96,6 +96,7 @@ fun LiquidNavBar(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val select by rememberUpdatedState(onSelect)
+    val currentScreen by rememberUpdatedState(current)
     val animate = animationSettings.animationsEnabled && animationSettings.morphingPill
     val bulge by animateFloatAsState(
         targetValue =
@@ -174,10 +175,10 @@ fun LiquidNavBar(
                         val wasDragging = dragging
                         dragging = false
                         val next = screens[chosen]
-                        if (wasDragging || next != current) {
+                        if (wasDragging || next != currentScreen) {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                         }
-                        if (next == current && wasDragging) {
+                        if (next == currentScreen && wasDragging) {
                             scope.launch { start.animateTo(chosen.toFloat(), SNAPPY) }
                             scope.launch { end.animateTo(chosen.toFloat(), SNAPPY) }
                         }
